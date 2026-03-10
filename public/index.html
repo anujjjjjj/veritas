@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VERITAS — Real-Time AI Fact Checker</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070a0d;
+    --surface: #0c1015;
+    --panel: #10161d;
+    --border: #1a2535;
+    --accent: #00d4ff;
+    --accent2: #ff3557;
+    --accent3: #00ff88;
+    --warn: #ffb800;
+    --text: #b8ccd8;
+    --text-bright: #d8eaf5;
+    --muted: #3d5268;
+    --mono: 'Share Tech Mono', monospace;
+    --display: 'Bebas Neue', sans-serif;
+    --body: 'DM Sans', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--body); min-height: 100vh; overflow-x: hidden; }
+  body::after { content: ''; position: fixed; top: -200px; left: 50%; transform: translateX(-50%); width: 800px; height: 400px; background: radial-gradient(ellipse, rgba(0,212,255,0.04) 0%, transparent 70%); pointer-events: none; z-index: 0; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px); background-size: 48px 48px; pointer-events: none; z-index: 0; }
+  .scanlines { position: fixed; inset: 0; background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.06) 3px, rgba(0,0,0,0.06) 4px); pointer-events: none; z-index: 0; }
+  .container { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 36px 24px 80px; }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 44px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+  .logo-tag { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 3px; }
+  .logo-title { font-family: var(--display); font-size: 56px; letter-spacing: 5px; line-height: 1; color: #fff; }
+  .logo-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-top: 2px; }
+  .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .badge { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 9px; letter-spacing: 2px; padding: 4px 10px; border: 1px solid; }
+  .badge-live { color: var(--accent3); border-color: rgba(0,255,136,0.3); background: rgba(0,255,136,0.05); }
+  .badge-ai { color: var(--accent); border-color: rgba(0,212,255,0.3); background: rgba(0,212,255,0.05); }
+  .badge .dot { width: 6px; height: 6px; border-radius: 50%; animation: pulse 2s infinite; }
+  .badge-live .dot { background: var(--accent3); }
+  .badge-ai .dot { background: var(--accent); }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+
+  .tabs { display: flex; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .tab { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; padding: 12px 20px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all 0.2s; background: none; border-top: none; border-left: none; border-right: none; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .input-label { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; display: block; }
+  .input-row { display: flex; border: 1px solid var(--border); background: var(--surface); margin-bottom: 20px; transition: border-color 0.2s, box-shadow 0.2s; }
+  .input-row:focus-within { border-color: var(--accent); box-shadow: 0 0 24px rgba(0,212,255,0.07); }
+  .input-prefix { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 14px; background: var(--panel); border-right: 1px solid var(--border); display: flex; align-items: center; white-space: nowrap; }
+  .input-row input, .input-row textarea { flex: 1; background: transparent; border: none; outline: none; color: var(--text-bright); font-family: var(--mono); font-size: 12px; padding: 14px 16px; }
+  .input-row input::placeholder, .input-row textarea::placeholder { color: var(--muted); }
+  .input-row textarea { resize: none; height: 80px; line-height: 1.6; }
+  .analyze-btn { background: var(--accent); color: #000; border: none; padding: 14px 24px; font-family: var(--display); font-size: 20px; letter-spacing: 2px; cursor: pointer; transition: background 0.15s; white-space: nowrap; align-self: stretch; }
+  .analyze-btn:hover { background: #fff; }
+  .analyze-btn:disabled { background: var(--muted); cursor: not-allowed; }
+
+  .loading { display: none; padding: 32px; border: 1px solid var(--border); background: var(--surface); margin-bottom: 20px; }
+  .loading.active { display: block; }
+  .loading-title { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 3px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  .loading-title::before { content: ''; display: block; width: 8px; height: 8px; background: var(--accent); animation: pulse 1s infinite; }
+  .progress-bar { height: 2px; background: var(--border); margin-bottom: 20px; overflow: hidden; position: relative; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent3)); transition: width 0.5s ease; position: relative; }
+  .progress-fill::after { content: ''; position: absolute; right: 0; top: -3px; width: 8px; height: 8px; background: var(--accent3); border-radius: 50%; box-shadow: 0 0 10px var(--accent3); }
+  .step-list { display: flex; flex-direction: column; gap: 7px; }
+  .step { font-family: var(--mono); font-size: 11px; display: flex; align-items: center; gap: 10px; opacity: 0; animation: slideIn 0.3s forwards; color: var(--muted); }
+  .step.active { color: var(--accent); }
+  .step.done { color: var(--accent3); }
+  .step .s-icon { width: 14px; font-size: 11px; }
+  @keyframes slideIn { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:none} }
+  .web-hits { margin-top: 16px; padding: 12px 14px; border: 1px solid rgba(0,212,255,0.15); background: rgba(0,212,255,0.03); font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .web-hit { margin-bottom: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .web-hit::before { content: '↳ '; color: var(--accent); }
+
+  .error-msg { display: none; padding: 14px 18px; border: 1px solid var(--accent2); background: rgba(255,53,87,0.06); font-family: var(--mono); font-size: 11px; color: var(--accent2); margin-bottom: 20px; }
+  .error-msg.active { display: block; }
+
+  #results { animation: fadeUp 0.5s forwards; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+
+  .verdict-card { border: 1px solid var(--border); background: var(--surface); padding: 28px 32px; margin-bottom: 16px; position: relative; overflow: hidden; }
+  .verdict-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .verdict-card.credible::before { background: var(--accent3); }
+  .verdict-card.mixed::before { background: var(--warn); }
+  .verdict-card.unreliable::before { background: var(--accent2); }
+  .verdict-card::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 40%; opacity: 0.03; }
+  .verdict-card.credible::after { background: radial-gradient(circle at right, var(--accent3), transparent); }
+  .verdict-card.mixed::after { background: radial-gradient(circle at right, var(--warn), transparent); }
+  .verdict-card.unreliable::after { background: radial-gradient(circle at right, var(--accent2), transparent); }
+  .verdict-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+  .verdict-label { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 3px; margin-bottom: 4px; }
+  .verdict-main { font-family: var(--display); font-size: 48px; letter-spacing: 4px; line-height: 1; }
+  .verdict-main.credible { color: var(--accent3); }
+  .verdict-main.mixed { color: var(--warn); }
+  .verdict-main.unreliable { color: var(--accent2); }
+  .score-ring { position: relative; width: 82px; height: 82px; flex-shrink: 0; }
+  .score-ring svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 4; }
+  .ring-fill { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 226; stroke-dashoffset: 226; transition: stroke-dashoffset 1.4s cubic-bezier(.17,.67,.35,1); }
+  .score-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--mono); }
+  .score-val { font-size: 20px; font-weight: bold; }
+  .score-lbl { font-size: 8px; color: var(--muted); margin-top: 1px; }
+  .verdict-summary { font-size: 13px; line-height: 1.75; color: var(--text); font-weight: 300; }
+
+  .source-bar { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--border); background: var(--surface); margin-bottom: 16px; overflow: hidden; }
+  .meta-item { padding: 12px 20px; border-right: 1px solid var(--border); flex: 1; min-width: 120px; }
+  .meta-item:last-child { border-right: none; }
+  .meta-key { font-family: var(--mono); font-size: 8px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .meta-val { font-family: var(--mono); font-size: 12px; color: var(--text-bright); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); padding: 22px 24px; margin-bottom: 16px; }
+  .section-header { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  .section-header::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .live-tag { font-size: 8px; padding: 2px 7px; background: rgba(0,255,136,0.1); border: 1px solid rgba(0,255,136,0.3); color: var(--accent3); }
+
+  .source-cite { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .source-cite:last-child { border-bottom: none; padding-bottom: 0; }
+  .cite-num { font-family: var(--mono); font-size: 9px; color: var(--accent); background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.2); padding: 2px 6px; flex-shrink: 0; margin-top: 1px; }
+  .cite-body { flex: 1; min-width: 0; }
+  .cite-title { color: var(--text-bright); font-weight: 500; margin-bottom: 2px; }
+  .cite-url { font-family: var(--mono); font-size: 9px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cite-rel { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media(max-width:600px){ .metrics-grid { grid-template-columns: 1fr; } }
+  .metric-card { background: var(--surface); border: 1px solid var(--border); padding: 18px 20px; }
+  .metric-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .metric-name { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .metric-score { font-family: var(--mono); font-size: 14px; font-weight: bold; }
+  .metric-bar { height: 2px; background: var(--border); margin-bottom: 10px; position: relative; overflow: hidden; }
+  .metric-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0%; transition: width 1.3s ease; }
+  .metric-desc { font-size: 11px; color: var(--muted); line-height: 1.55; }
+
+  .claim-item { margin-bottom: 14px; padding: 14px; border: 1px solid var(--border); background: var(--panel); }
+  .claim-item:last-child { margin-bottom: 0; }
+  .claim-text { font-size: 12px; color: var(--text-bright); margin-bottom: 8px; font-style: italic; }
+  .claim-verdict { font-family: var(--mono); font-size: 9px; letter-spacing: 2px; text-transform: uppercase; padding: 3px 9px; display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; }
+  .claim-verdict.true { color: var(--accent3); border: 1px solid rgba(0,255,136,0.3); background: rgba(0,255,136,0.06); }
+  .claim-verdict.false { color: var(--accent2); border: 1px solid rgba(255,53,87,0.3); background: rgba(255,53,87,0.06); }
+  .claim-verdict.partial { color: var(--warn); border: 1px solid rgba(255,184,0,0.3); background: rgba(255,184,0,0.06); }
+  .claim-verdict.unverified { color: var(--muted); border: 1px solid var(--border); }
+  .claim-explanation { font-size: 11px; color: var(--muted); line-height: 1.55; }
+
+  .flag { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.5; }
+  .flag:last-child { border-bottom: none; padding-bottom: 0; }
+  .flag-icon { font-size: 12px; flex-shrink: 0; margin-top: 2px; }
+  .flag.pos .flag-icon { color: var(--accent3); }
+  .flag.warn .flag-icon { color: var(--warn); }
+  .flag.neg .flag-icon { color: var(--accent2); }
+
+  .disclaimer { font-family: var(--mono); font-size: 9px; color: var(--muted); text-align: center; padding-top: 20px; line-height: 1.8; border-top: 1px solid var(--border); letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+<div class="container">
+  <header>
+    <div class="logo">
+      <div class="logo-tag">// REAL-TIME INTELLIGENCE SYSTEM</div>
+      <div class="logo-title">VERITAS</div>
+      <div class="logo-sub">AI FACT VERIFICATION ENGINE — POWERED BY LIVE WEB SEARCH</div>
+    </div>
+    <div class="header-right">
+      <div class="badge badge-live"><div class="dot"></div> LIVE WEB SEARCH</div>
+      <div class="badge badge-ai"><div class="dot"></div> AI ANALYSIS ONLINE</div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('url')">▸ URL / ARTICLE</button>
+    <button class="tab" onclick="switchTab('claim')">▸ CLAIM / TEXT</button>
+  </div>
+
+  <div class="tab-content active" id="tab-url">
+    <label class="input-label">Target URL — News Article, Social Post, Blog, Video Link</label>
+    <div class="input-row">
+      <span class="input-prefix">SCAN://</span>
+      <input type="text" id="urlInput" placeholder="paste any URL to fact-check in real time…" />
+      <button class="analyze-btn" id="urlBtn" onclick="runAnalysis('url')">ANALYZE</button>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tab-claim">
+    <label class="input-label">Enter a Claim, Headline, or Text to Verify</label>
+    <div class="input-row">
+      <span class="input-prefix">CLAIM:</span>
+      <textarea id="claimInput" placeholder='e.g. "Scientists confirm coffee cures cancer" — paste any headline or claim…'></textarea>
+      <button class="analyze-btn" id="claimBtn" onclick="runAnalysis('claim')">VERIFY</button>
+    </div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="loading" id="loading">
+    <div class="loading-title">RUNNING REAL-TIME ANALYSIS PROTOCOL</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="step-list" id="stepList"></div>
+    <div class="web-hits" id="webHits" style="display:none">
+      <div style="color:var(--accent);margin-bottom:6px;font-size:9px;letter-spacing:2px">// LIVE WEB QUERIES EXECUTED</div>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="disclaimer">
+    VERITAS uses real-time web search + AI to assess credibility. Results are probabilistic guidance, not legal or editorial rulings.<br>
+    Cross-reference with trusted journalists and primary sources. Not a substitute for human critical thinking.
+  </div>
+</div>
+
+<script>
+let currentTab = 'url';
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', (i === 0) === (tab === 'url')));
+  document.getElementById('tab-url').classList.toggle('active', tab === 'url');
+  document.getElementById('tab-claim').classList.toggle('active', tab === 'claim');
+}
+
+const STEPS_URL = [
+  { text: 'Fetching source metadata & domain history…', prog: 12 },
+  { text: 'Initiating real-time web search…', prog: 25 },
+  { text: 'Scanning for corroborating / contradicting sources…', prog: 45 },
+  { text: 'Identifying key claims in the content…', prog: 58 },
+  { text: 'Cross-referencing claims against live data…', prog: 72 },
+  { text: 'Analyzing bias, tone & language patterns…', prog: 85 },
+  { text: 'Generating credibility intelligence report…', prog: 95 },
+];
+const STEPS_CLAIM = [
+  { text: 'Parsing claim structure…', prog: 10 },
+  { text: 'Launching targeted web search…', prog: 28 },
+  { text: 'Retrieving live sources from the web…', prog: 48 },
+  { text: 'Comparing against authoritative sources…', prog: 65 },
+  { text: 'Detecting misinformation patterns…', prog: 80 },
+  { text: 'Generating verification report…', prog: 95 },
+];
+
+async function animateSteps(steps) {
+  const list = document.getElementById('stepList');
+  list.innerHTML = '';
+  for (let i = 0; i < steps.length; i++) {
+    await new Promise(r => setTimeout(r, 650));
+    if (i > 0) {
+      const prev = list.children[i - 1];
+      if (prev) { prev.className = 'step done'; prev.querySelector('.s-icon').textContent = '✓'; }
+    }
+    const el = document.createElement('div');
+    el.className = 'step active';
+    el.style.animationDelay = '0s';
+    el.innerHTML = `<span class="s-icon">▸</span><span>${steps[i].text}</span>`;
+    list.appendChild(el);
+    document.getElementById('progressFill').style.width = steps[i].prog + '%';
+  }
+  const last = list.lastElementChild;
+  if (last) { last.className = 'step done'; last.querySelector('.s-icon').textContent = '✓'; }
+  document.getElementById('progressFill').style.width = '100%';
+}
+
+async function runAnalysis(type) {
+  const input = type === 'url'
+    ? document.getElementById('urlInput').value.trim()
+    : document.getElementById('claimInput').value.trim();
+
+  if (!input) { showError('Please enter a ' + (type === 'url' ? 'URL' : 'claim') + ' to analyze.'); return; }
+  if (type === 'url') {
+    try { new URL(input.startsWith('http') ? input : 'https://' + input); }
+    catch { showError('Invalid URL. Please enter a valid web address.'); return; }
+  }
+
+  document.getElementById('errorMsg').classList.remove('active');
+  document.getElementById('results').innerHTML = '';
+  const hitsEl = document.getElementById('webHits');
+  hitsEl.style.display = 'none';
+  hitsEl.innerHTML = '<div style="color:var(--accent);margin-bottom:6px;font-size:9px;letter-spacing:2px">// LIVE WEB QUERIES EXECUTED</div>';
+  document.getElementById('loading').classList.add('active');
+  document.getElementById(type === 'url' ? 'urlBtn' : 'claimBtn').disabled = true;
+  document.getElementById('progressFill').style.width = '0%';
+  document.getElementById('stepList').innerHTML = '';
+
+  const steps = type === 'url' ? STEPS_URL : STEPS_CLAIM;
+  const stepsPromise = animateSteps(steps);
+
+  const systemPrompt = `You are VERITAS, an elite real-time fact-checking system with live web search access.
+
+Fact-check the given ${type === 'url' ? 'URL/source' : 'claim'} by searching the web. Search for:
+1. The original story or primary sources
+2. Corroborating or contradicting reports from reputable outlets
+3. Expert opinion and official statements
+4. Prior fact-checks or corrections
+5. Domain/publication reputation (for URLs)
+
+Respond ONLY with a single valid JSON object. No preamble, no markdown, no text outside the JSON.
+Keep all string values SHORT (under 120 chars each) to avoid truncation.
+
+JSON schema (strictly follow this, no extra fields):
+{
+  "verdict": "CREDIBLE"|"MIXED"|"UNRELIABLE",
+  "score": <0-100>,
+  "summary": "<2-3 sentences max>",
+  "domain": "<domain or N/A>",
+  "sourceType": "<News Outlet|Social Media|Blog|Government|Academic|Satire|Unknown>",
+  "analysisDate": "<YYYY-MM-DD>",
+  "liveSourcesFound": [
+    {"title":"<short title>","url":"<url>","relevance":"<1 sentence>"}
+  ],
+  "claims": [
+    {"text":"<claim under 80 chars>","verdict":"TRUE"|"FALSE"|"PARTIAL"|"UNVERIFIED","explanation":"<1 sentence>"}
+  ],
+  "metrics": [
+    {"name":"Factual Accuracy","score":<0-100>,"description":"<1 sentence>"},
+    {"name":"Source Reputation","score":<0-100>,"description":"<1 sentence>"},
+    {"name":"Corroboration Level","score":<0-100>,"description":"<1 sentence>"},
+    {"name":"Editorial Integrity","score":<0-100>,"description":"<1 sentence>"}
+  ],
+  "flags": [
+    {"type":"positive"|"warning"|"negative","text":"<1 sentence observation>"}
+  ]
+}
+
+Include 2-4 liveSourcesFound, 2-3 claims, exactly 4 metrics, 3-5 flags. Keep all text values concise.`;
+
+  const userMsg = type === 'url'
+    ? `Fact-check this URL using real-time web search: ${input}\n\nSearch for the story, check if claims are corroborated by reputable sources, identify any red flags about the publication or content, and provide a detailed credibility assessment.`
+    : `Fact-check this claim using real-time web search: "${input}"\n\nSearch for evidence supporting or contradicting this claim, find what reputable sources say, identify the origin of this claim, and provide a detailed verification assessment.`;
+
+  try {
+    const response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4000,
+        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userMsg }]
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || 'API error ' + response.status);
+
+    // Show web queries used
+    const toolUses = (data.content || []).filter(b => b.type === 'tool_use');
+    if (toolUses.length > 0) {
+      hitsEl.style.display = 'block';
+      toolUses.forEach(t => {
+        if (t.input && t.input.query) {
+          const d = document.createElement('div');
+          d.className = 'web-hit';
+          d.textContent = t.input.query;
+          hitsEl.appendChild(d);
+        }
+      });
+    }
+
+    await stepsPromise;
+    await new Promise(r => setTimeout(r, 400));
+
+    const textBlocks = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const result = extractAndRepairJSON(textBlocks);
+    if (!result) throw new Error('Could not parse response. Raw: ' + textBlocks.substring(0, 200));
+
+    document.getElementById('loading').classList.remove('active');
+    renderResults(result, input, type);
+
+  } catch (err) {
+    await stepsPromise.catch(() => {});
+    document.getElementById('loading').classList.remove('active');
+    showError('Analysis failed: ' + err.message);
+    console.error(err);
+  }
+
+  document.getElementById(type === 'url' ? 'urlBtn' : 'claimBtn').disabled = false;
+}
+
+const vColor = v => v === 'CREDIBLE' ? 'var(--accent3)' : v === 'MIXED' ? 'var(--warn)' : 'var(--accent2)';
+const vCls = v => v === 'CREDIBLE' ? 'credible' : v === 'MIXED' ? 'mixed' : 'unreliable';
+const mColor = s => s >= 70 ? 'var(--accent3)' : s >= 40 ? 'var(--warn)' : 'var(--accent2)';
+
+function extractAndRepairJSON(raw) {
+  // Strip markdown fences
+  let text = raw.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+
+  // Find the outermost { ... }
+  const start = text.indexOf('{');
+  if (start === -1) return null;
+  text = text.slice(start);
+
+  // Try clean parse first
+  try { return JSON.parse(text); } catch (_) {}
+
+  // Try finding the last valid closing brace by walking backwards
+  for (let i = text.length - 1; i > start; i--) {
+    if (text[i] === '}') {
+      try { return JSON.parse(text.slice(0, i + 1)); } catch (_) {}
+    }
+  }
+
+  // Attempt to auto-close truncated JSON by counting brackets
+  try {
+    let fixed = text;
+    // Remove trailing incomplete string (unclosed quote)
+    fixed = fixed.replace(/,?\s*"[^"]*$/, '');
+    // Remove trailing incomplete key-value
+    fixed = fixed.replace(/,?\s*"[^"]*"\s*:\s*[^,}\]]*$/, '');
+    // Remove trailing comma before closing
+    fixed = fixed.replace(/,\s*$/, '');
+
+    // Count and close open brackets
+    const opens = { '{': 0, '[': 0 };
+    const pairs = { '}': '{', ']': '[' };
+    const closes = { '{': '}', '[': ']' };
+    for (const ch of fixed) {
+      if (ch === '{' || ch === '[') opens[ch]++;
+      else if (ch === '}' || ch === ']') opens[pairs[ch]] = Math.max(0, opens[pairs[ch]] - 1);
+    }
+    // Close in reverse order of what's open
+    let tail = '';
+    // heuristic: close arrays before objects
+    for (let i = 0; i < opens['[']; i++) tail += ']';
+    for (let i = 0; i < opens['{']; i++) tail += '}';
+    const candidate = fixed + tail;
+    return JSON.parse(candidate);
+  } catch (_) {}
+
+  return null;
+}
+
+function renderResults(r, input, type) {
+  const cl = vCls(r.verdict), co = vColor(r.verdict);
+  const circ = 226, offset = circ - (r.score / 100) * circ;
+
+  const sourcesHTML = (r.liveSourcesFound || []).map((s, i) => `
+    <div class="source-cite">
+      <span class="cite-num">[${i+1}]</span>
+      <div class="cite-body">
+        <div class="cite-title">${s.title || 'Source'}</div>
+        ${s.url ? `<div class="cite-url">${s.url}</div>` : ''}
+        ${s.relevance ? `<div class="cite-rel">${s.relevance}</div>` : ''}
+      </div>
+    </div>`).join('');
+
+  const cvClass = v => v === 'TRUE' ? 'true' : v === 'FALSE' ? 'false' : v === 'PARTIAL' ? 'partial' : 'unverified';
+  const cvLabel = v => v === 'TRUE' ? '◆ VERIFIED TRUE' : v === 'FALSE' ? '◉ VERIFIED FALSE' : v === 'PARTIAL' ? '◈ PARTIALLY TRUE' : '◌ UNVERIFIED';
+
+  const claimsHTML = (r.claims || []).map(c => `
+    <div class="claim-item">
+      <div class="claim-text">"${c.text}"</div>
+      <div class="claim-verdict ${cvClass(c.verdict)}">${cvLabel(c.verdict)}</div>
+      <div class="claim-explanation">${c.explanation}</div>
+    </div>`).join('');
+
+  const metricsHTML = (r.metrics || []).map(m => `
+    <div class="metric-card">
+      <div class="metric-head">
+        <span class="metric-name">${m.name}</span>
+        <span class="metric-score" style="color:${mColor(m.score)}">${m.score}</span>
+      </div>
+      <div class="metric-bar"><div class="metric-fill" data-w="${m.score}" style="background:${mColor(m.score)}"></div></div>
+      <div class="metric-desc">${m.description}</div>
+    </div>`).join('');
+
+  const fIcon = t => t === 'positive' ? '◆' : t === 'warning' ? '◈' : '◉';
+  const fCls = t => t === 'positive' ? 'pos' : t === 'warning' ? 'warn' : 'neg';
+  const flagsHTML = (r.flags || []).map(f => `
+    <div class="flag ${fCls(f.type)}">
+      <span class="flag-icon">${fIcon(f.type)}</span>
+      <span>${f.text}</span>
+    </div>`).join('');
+
+  const displayInput = input.length > 55 ? input.substring(0, 55) + '…' : input;
+
+  document.getElementById('results').innerHTML = `
+    <div class="verdict-card ${cl}">
+      <div class="verdict-top">
+        <div>
+          <div class="verdict-label">// REAL-TIME VERDICT</div>
+          <div class="verdict-main ${cl}">${r.verdict}</div>
+        </div>
+        <div class="score-ring">
+          <svg viewBox="0 0 82 82" width="82" height="82">
+            <circle class="ring-bg" cx="41" cy="41" r="36"/>
+            <circle class="ring-fill" id="ringFill" cx="41" cy="41" r="36"
+              stroke="${co}" style="stroke-dasharray:${circ};stroke-dashoffset:${circ}"/>
+          </svg>
+          <div class="score-num" style="color:${co}">
+            <span class="score-val">${r.score}</span>
+            <span class="score-lbl">/ 100</span>
+          </div>
+        </div>
+      </div>
+      <div class="verdict-summary">${r.summary}</div>
+    </div>
+
+    <div class="source-bar">
+      <div class="meta-item"><div class="meta-key">Input</div><div class="meta-val" style="font-size:10px">${displayInput}</div></div>
+      <div class="meta-item"><div class="meta-key">Domain / Type</div><div class="meta-val">${r.domain || 'N/A'} — ${r.sourceType || 'Unknown'}</div></div>
+      <div class="meta-item"><div class="meta-key">Credibility Score</div><div class="meta-val" style="color:${co}">${r.score} / 100</div></div>
+      <div class="meta-item"><div class="meta-key">Analyzed</div><div class="meta-val">${r.analysisDate || new Date().toISOString().split('T')[0]}</div></div>
+    </div>
+
+    ${sourcesHTML ? `<div class="panel"><div class="section-header">Live Sources Consulted <span class="live-tag">REAL-TIME</span></div>${sourcesHTML}</div>` : ''}
+    ${claimsHTML ? `<div class="panel"><div class="section-header">Claim-by-Claim Verification</div>${claimsHTML}</div>` : ''}
+    <div class="metrics-grid">${metricsHTML}</div>
+    <div class="panel"><div class="section-header">Intelligence Flags</div>${flagsHTML}</div>
+  `;
+
+  setTimeout(() => { document.getElementById('ringFill').style.strokeDashoffset = offset; }, 80);
+  setTimeout(() => { document.querySelectorAll('.metric-fill').forEach(el => { el.style.width = el.dataset.w + '%'; }); }, 200);
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorMsg');
+  el.textContent = '// ERROR: ' + msg;
+  el.classList.add('active');
+  document.getElementById('loading').classList.remove('active');
+  ['urlBtn','claimBtn'].forEach(id => document.getElementById(id).disabled = false);
+}
+
+document.getElementById('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') runAnalysis('url'); });
+document.getElementById('claimInput').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) runAnalysis('claim'); });
+</script>
+</body>
+</html>
