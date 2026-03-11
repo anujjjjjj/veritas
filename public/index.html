@@ -334,7 +334,7 @@ Include 2-4 liveSourcesFound, 2-3 claims, exactly 4 metrics, 3-5 flags. Keep all
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-4-6',
         max_tokens: 4000,
         tools: [{ type: 'web_search_20250305', name: 'web_search' }],
         system: systemPrompt,
@@ -343,7 +343,7 @@ Include 2-4 liveSourcesFound, 2-3 claims, exactly 4 metrics, 3-5 flags. Keep all
     });
 
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || 'API error ' + response.status);
+    if (!response.ok) throw new Error(data.error?.message || data.error || 'API error ' + response.status);
 
     // Show web queries used
     const toolUses = (data.content || []).filter(b => b.type === 'tool_use');
