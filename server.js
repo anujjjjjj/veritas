@@ -48,6 +48,7 @@ app.post('/api/analyze', async (req, res) => {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'web-search-2025-03-05', 
       },
       body: JSON.stringify({ model, max_tokens, system, messages, tools }),
     });
